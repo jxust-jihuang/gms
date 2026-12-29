@@ -1,0 +1,93 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 14px;
+  color: #1f2329;
+  background: #f4f6fa;
+  -webkit-font-smoothing: antialiased;
+}
+
+.page {
+  padding: 16px;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.filter-bar .el-input,
+.filter-bar .el-select {
+  width: 200px;
+}
+
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+.muted {
+  color: #8a9099;
+  font-size: 12px;
+}
+
+.clickable {
+  cursor: pointer;
+  color: #2f6bff;
+}
+
+.text-danger {
+  color: #f56c6c;
+}
+
+.text-success {
+  color: #2e9e5b;
+}
+
+@media (max-width: 767px) {
+  .page {
+    padding: 10px;
+  }
+
+  .filter-bar .el-input,
+  .filter-bar .el-select {
+    width: 100%;
+  }
+
+  .filter-bar .el-button {
+    flex: 1;
+  }
+
+  .pager {
+    justify-content: center;
+  }
+}
