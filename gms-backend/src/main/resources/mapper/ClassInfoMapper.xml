@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jxust.gms.mapper.ClassInfoMapper">
+
+    <select id="selectList" resultType="ClassInfo">
+        SELECT ci.class_id, ci.class_code, ci.class_name, ci.major_id, ci.grade_year, ci.counselor,
+               m.major_name, c.college_name
+        FROM class_info ci
+        JOIN major m ON m.major_id = ci.major_id
+        JOIN college c ON c.college_id = m.college_id
+        <where>
+            <if test="majorId != null">AND ci.major_id = #{majorId}</if>
+            <if test="gradeYear != null">AND ci.grade_year = #{gradeYear}</if>
+        </where>
+        ORDER BY ci.class_code
+    </select>
+
+    <select id="selectById" resultType="ClassInfo">
+        SELECT ci.*, m.major_name, c.college_name
+        FROM class_info ci
+        JOIN major m ON m.major_id = ci.major_id
+        JOIN college c ON c.college_id = m.college_id
+        WHERE ci.class_id = #{classId}
+    </select>
+
+    <select id="selectByCode" resultType="ClassInfo">
+        SELECT * FROM class_info WHERE class_code = #{classCode}
+    </select>
+
+    <select id="countByCodeExcept" resultType="int">
+        SELECT COUNT(*) FROM class_info WHERE class_code = #{classCode}
+        <if test="classId != null">AND class_id != #{classId}</if>
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="classId">
+        INSERT INTO class_info (class_code, class_name, major_id, grade_year, counselor)
+        VALUES (#{classCode}, #{className}, #{majorId}, #{gradeYear}, #{counselor})
+    </insert>
+
+    <update id="update">
+        UPDATE class_info SET class_code = #{classCode}, class_name = #{className}, major_id = #{majorId},
+                              grade_year = #{gradeYear}, counselor = #{counselor}
+        WHERE class_id = #{classId}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM class_info WHERE class_id = #{classId}
+    </delete>
+
+    <select id="countStudents" resultType="int">
+        SELECT COUNT(*) FROM student WHERE class_id = #{classId}
+    </select>
+</mapper>

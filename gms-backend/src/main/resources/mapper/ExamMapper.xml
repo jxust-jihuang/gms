@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jxust.gms.mapper.ExamMapper">
+
+    <sql id="baseJoin">
+        FROM exam_arrangement ex
+        JOIN teaching_class tc ON tc.tc_id = ex.tc_id
+        JOIN course c ON c.course_id = tc.course_id
+        JOIN semester s ON s.semester_id = ex.semester_id
+        JOIN teacher t ON t.teacher_id = tc.teacher_id
+        JOIN sys_user u ON u.user_id = t.user_id
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="examId">
+        INSERT INTO exam_arrangement (semester_id, tc_id, exam_name, exam_date, start_time, end_time, room, remark)
+        VALUES (#{semesterId}, #{tcId}, #{examName}, #{examDate}, #{startTime}, #{endTime}, #{room}, #{remark})
+    </insert>
+
+    <update id="update">
+        UPDATE exam_arrangement
+        SET exam_name = #{examName}, exam_date = #{examDate}, start_time = #{startTime},
+            end_time = #{endTime}, room = #{room}, remark = #{remark}
+        WHERE exam_id = #{examId}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM exam_arrangement WHERE exam_id = #{examId}
+    </delete>
+
+    <select id="selectById" resultType="com.jxust.gms.entity.ExamArrangement">
+        SELECT exam_id, semester_id, tc_id, exam_name, exam_date, start_time, end_time, room, remark
+        FROM exam_arrangement WHERE exam_id = #{examId}
+    </select>
+
+    <select id="selectRoomConflicts" resultType="com.jxust.gms.entity.ExamArrangement">
+        SELECT exam_id, semester_id, tc_id, exam_name, exam_date, start_time, end_time, room, remark
+        FROM exam_arrangement
+        WHERE exam_date = #{examDate} AND room = #{room}
+          AND NOT (end_time &lt;= #{startTime} OR start_time &gt;= #{endTime})
+    </select>
+
+    <select id="countStudentConflicts" resultType="int">
+        SELECT COUNT(DISTINCT e1.student_id) FROM course_enrollment e1
+        JOIN course_enrollment e2 ON e1.student_id = e2.student_id AND e2.status = 1
+        WHERE e1.tc_id = #{tcId} AND e1.status = 1
+          AND e2.tc_id IN (
+              SELECT tc_id FROM exam_arrangement
+              WHERE exam_date = #{examDate} AND exam_id != #{excludeExamId}
+                AND NOT (end_time &lt;= #{startTime} OR start_time &gt;= #{endTime})
+          )
+    </select>
+
+    <sql id="voSelect">
+        SELECT ex.exam_id, ex.semester_id, s.semester_name, ex.tc_id, tc.tc_code,
+               c.course_code, c.course_name, u.real_name AS teacher_name,
+               ex.exam_name, ex.exam_date, ex.start_time, ex.end_time, ex.room, ex.remark,
+               (SELECT COUNT(*) FROM course_enrollment ce WHERE ce.tc_id = ex.tc_id AND ce.status = 1) AS student_count
+    </sql>
+
+    <select id="selectAdminPage" resultType="com.jxust.gms.vo.ExamVO">
+        <include refid="voSelect"/>
+        <include refid="baseJoin"/>
+        <where>
+            <if test="semesterId != null">AND ex.semester_id = #{semesterId}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (c.course_name LIKE CONCAT('%', #{keyword}, '%') OR ex.room LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY ex.exam_date, ex.start_time
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="countAdmin" resultType="long">
+        SELECT COUNT(*)
+        <include refid="baseJoin"/>
+        <where>
+            <if test="semesterId != null">AND ex.semester_id = #{semesterId}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (c.course_name LIKE CONCAT('%', #{keyword}, '%') OR ex.room LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+    </select>
+
+    <select id="selectMy" resultType="com.jxust.gms.vo.ExamVO">
+        <include refid="voSelect"/>
+        <include refid="baseJoin"/>
+        <where>
+            <choose>
+                <when test="role == 'STUDENT'">
+                    AND ex.tc_id IN (
+                        SELECT e.tc_id FROM course_enrollment e JOIN student st ON st.student_id = e.student_id
+                        WHERE e.status = 1 AND st.user_id = #{userId}
+                    )
+                </when>
+                <when test="role == 'TEACHER'">
+                    AND t.user_id = #{userId}
+                </when>
+                <otherwise>AND 1 = 0</otherwise>
+            </choose>
+            <if test="semesterId != null">AND ex.semester_id = #{semesterId}</if>
+        </where>
+        ORDER BY ex.exam_date, ex.start_time
+    </select>
+</mapper>

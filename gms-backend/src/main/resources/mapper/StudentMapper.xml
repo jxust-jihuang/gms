@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jxust.gms.mapper.StudentMapper">
+
+    <sql id="pageWhere">
+        <where>
+            <if test="classId != null">AND s.class_id = #{classId}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (s.student_no LIKE CONCAT('%', #{keyword}, '%') OR u.real_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectPage" resultType="Student">
+        SELECT s.student_id, s.student_no, s.user_id, s.class_id, s.gender, s.birth_date,
+               s.enrollment_year, s.status, u.real_name, u.phone, u.email,
+               ci.class_name, m.major_name, c.college_name
+        FROM student s
+        JOIN sys_user u ON u.user_id = s.user_id
+        JOIN class_info ci ON ci.class_id = s.class_id
+        JOIN major m ON m.major_id = ci.major_id
+        JOIN college c ON c.college_id = m.college_id
+        <include refid="pageWhere"/>
+        ORDER BY s.student_no
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*)
+        FROM student s
+        JOIN sys_user u ON u.user_id = s.user_id
+        <include refid="pageWhere"/>
+    </select>
+
+    <select id="selectById" resultType="Student">
+        SELECT s.*, u.real_name, u.phone, u.email, ci.class_name, m.major_name
+        FROM student s
+        JOIN sys_user u ON u.user_id = s.user_id
+        JOIN class_info ci ON ci.class_id = s.class_id
+        JOIN major m ON m.major_id = ci.major_id
+        WHERE s.student_id = #{studentId}
+    </select>
+
+    <select id="selectByUserId" resultType="Student">
+        SELECT s.*, u.real_name, ci.class_name FROM student s
+        JOIN sys_user u ON u.user_id = s.user_id
+        JOIN class_info ci ON ci.class_id = s.class_id
+        WHERE s.user_id = #{userId}
+    </select>
+
+    <select id="selectByNo" resultType="Student">
+        SELECT * FROM student WHERE student_no = #{studentNo}
+    </select>
+
+    <select id="existsByNo" resultType="int">
+        SELECT COUNT(*) FROM student WHERE student_no = #{studentNo}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="studentId">
+        INSERT INTO student (student_no, user_id, class_id, gender, birth_date, enrollment_year, status)
+        VALUES (#{studentNo}, #{userId}, #{classId}, #{gender}, #{birthDate}, #{enrollmentYear}, #{status})
+    </insert>
+
+    <insert id="insertBatch">
+        INSERT INTO student (student_no, user_id, class_id, gender, birth_date, enrollment_year, status)
+        VALUES
+        <foreach collection="list" item="s" separator=",">
+            (#{s.studentNo}, #{s.userId}, #{s.classId}, #{s.gender}, #{s.birthDate}, #{s.enrollmentYear}, #{s.status})
+        </foreach>
+    </insert>
+
+    <update id="update">
+        UPDATE student SET class_id = #{classId}, gender = #{gender}, birth_date = #{birthDate},
+                           enrollment_year = #{enrollmentYear}, status = #{status}
+        WHERE student_id = #{studentId}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM student WHERE student_id = #{studentId}
+    </delete>
+
+    <select id="selectByClassId" resultType="Student">
+        SELECT s.*, u.real_name, ci.class_name FROM student s
+        JOIN sys_user u ON u.user_id = s.user_id
+        JOIN class_info ci ON ci.class_id = s.class_id
+        WHERE s.class_id = #{classId}
+        ORDER BY s.student_no
+    </select>
+
+    <select id="countGrades" resultType="int">
+        SELECT COUNT(*) FROM grade WHERE student_id = #{studentId}
+    </select>
+</mapper>

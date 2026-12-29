@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jxust.gms.mapper.GradeMapper">
+
+    <select id="selectSheet" resultType="com.jxust.gms.vo.GradeSheetVO">
+        SELECT s.student_id, s.student_no, u.real_name AS student_name, ci.class_name,
+               g.grade_id, g.usual_score, g.midterm_score, g.final_score, g.total_score, g.grade_point,
+               COALESCE(g.status, 'DRAFT') AS status
+        FROM course_enrollment e
+        JOIN student s ON s.student_id = e.student_id
+        JOIN sys_user u ON u.user_id = s.user_id
+        JOIN class_info ci ON ci.class_id = s.class_id
+        LEFT JOIN grade g ON g.tc_id = e.tc_id AND g.student_id = e.student_id
+        WHERE e.tc_id = #{tcId} AND e.status = 1
+        ORDER BY s.student_no
+    </select>
+
+    <insert id="insertOrUpdateBatch">
+        INSERT INTO grade (tc_id, student_id, usual_score, midterm_score, final_score,
+                           total_score, grade_point, status, entered_by, version)
+        VALUES
+        <foreach collection="list" item="g" separator=",">
+            (#{g.tcId}, #{g.studentId}, #{g.usualScore}, #{g.midtermScore}, #{g.finalScore},
+             #{g.totalScore}, #{g.gradePoint}, 'DRAFT', #{g.enteredBy}, 0)
+        </foreach>
+        AS new
+        ON DUPLICATE KEY UPDATE
+            usual_score   = IF(grade.status IN ('DRAFT', 'REJECTED'), new.usual_score, grade.usual_score),
+            midterm_score = IF(grade.status IN ('DRAFT', 'REJECTED'), new.midterm_score, grade.midterm_score),
+            final_score   = IF(grade.status IN ('DRAFT', 'REJECTED'), new.final_score, grade.final_score),
+            total_score   = IF(grade.status IN ('DRAFT', 'REJECTED'), new.total_score, grade.total_score),
+            grade_point   = IF(grade.status IN ('DRAFT', 'REJECTED'), new.grade_point, grade.grade_point),
+            entered_by    = IF(grade.status IN ('DRAFT', 'REJECTED'), new.entered_by, grade.entered_by),
+            version       = IF(grade.status IN ('DRAFT', 'REJECTED'), grade.version + 1, grade.version),
+            updated_at    = NOW()
+    </insert>
+
+    <select id="countLocked" resultType="int">
+        SELECT COUNT(*) FROM grade
+        WHERE tc_id = #{tcId} AND status IN ('SUBMITTED', 'APPROVED')
+        <if test="studentIds != null and studentIds.size() > 0">
+            AND student_id IN
+            <foreach collection="studentIds" item="sid" open="(" separator="," close=")">#{sid}</foreach>
+        </if>
+    </select>
+
+    <select id="countIncomplete" resultType="int">
+        SELECT COUNT(*)
+        FROM course_enrollment e
+        LEFT JOIN grade g ON g.tc_id = e.tc_id AND g.student_id = e.student_id
+        WHERE e.tc_id = #{tcId} AND e.status = 1
+          AND (g.grade_id IS NULL OR g.total_score IS NULL)
+    </select>
+
+    <update id="updateStatus">
+        UPDATE grade
+        SET status = #{toStatus},
+            submitted_at = #{time},
+            reviewed_by = NULL,
+            reviewed_at = NULL,
+            review_comment = NULL,
+            version = version + 1,
+            updated_at = NOW()
+        WHERE tc_id = #{tcId}
+          AND status IN
+          <foreach collection="fromStatus" item="st" open="(" separator="," close=")">#{st}</foreach>
+    </update>
+
+    <update id="review">
+        UPDATE grade
+        SET status = #{result},
+            reviewed_by = #{reviewerId},
+            reviewed_at = #{time},
+            review_comment = #{comment},
+            version = version + 1,
+            updated_at = NOW()
+        WHERE tc_id = #{tcId} AND status = 'SUBMITTED'
+    </update>
+
+    <select id="selectDistribution" resultType="com.jxust.gms.vo.ScoreDistVO">
+        SELECT CASE
+                   WHEN g.total_score &lt; 60 THEN '不及格'
+                   WHEN g.total_score &lt; 70 THEN '60-69'
+                   WHEN g.total_score &lt; 80 THEN '70-79'
+                   WHEN g.total_score &lt; 90 THEN '80-89'
+                   ELSE '90-100'
+               END      AS segment,
+               COUNT(*) AS studentCount
+        FROM grade g
+        WHERE g.tc_id = #{tcId}
+          AND g.status = 'APPROVED'
+        GROUP BY segment
+        ORDER BY MIN(g.total_score)
+    </select>
+
+    <select id="selectMyGrades" resultType="com.jxust.gms.vo.StudentGradeVO">
+        SELECT tc.semester_id, s.semester_name, c.course_code, c.course_name, c.course_type, c.credit,
+               u.real_name AS teacher_name, g.usual_score, g.midterm_score, g.final_score,
+               g.total_score, g.grade_point
+        FROM grade g
+        JOIN course_enrollment e ON e.tc_id = g.tc_id AND e.student_id = g.student_id AND e.status = 1
+        JOIN teaching_class tc ON tc.tc_id = g.tc_id
+        JOIN course c ON c.course_id = tc.course_id
+        JOIN semester s ON s.semester_id = tc.semester_id
+        JOIN teacher t ON t.teacher_id = tc.teacher_id
+        JOIN sys_user u ON u.user_id = t.user_id
+        WHERE g.student_id = #{studentId} AND g.status = 'APPROVED'
+        <if test="semesterId != null">AND tc.semester_id = #{semesterId}</if>
+        ORDER BY s.start_date, c.course_code
+    </select>
+
+    <select id="selectGpa" resultType="com.jxust.gms.vo.GpaVO">
+        SELECT s.semester_id                                      AS semesterId,
+               s.semester_name                                    AS semesterName,
+               ROUND(SUM(g.grade_point * c.credit) / SUM(c.credit), 2) AS avgGpa,
+               ROUND(SUM(g.total_score * c.credit) / SUM(c.credit), 2) AS weightedScore,
+               SUM(c.credit)                                      AS totalCredit
+        FROM grade g
+        JOIN course_enrollment e ON e.tc_id = g.tc_id AND e.student_id = g.student_id AND e.status = 1
+        JOIN teaching_class tc ON tc.tc_id = g.tc_id
+        JOIN course c          ON c.course_id = tc.course_id
+        JOIN semester s        ON s.semester_id = tc.semester_id
+        WHERE g.student_id = #{studentId}
+          AND g.status = 'APPROVED'
+        GROUP BY s.semester_id, s.semester_name, s.start_date
+        ORDER BY s.start_date
+    </select>
+
+    <select id="selectStatusCounts" resultType="map">
+        SELECT status, COUNT(*) AS cnt FROM grade WHERE tc_id = #{tcId} GROUP BY status
+    </select>
+
+    <select id="selectTcStats" resultType="com.jxust.gms.vo.TcStatsVO">
+        SELECT COUNT(*)                                                       AS studentCount,
+               ROUND(AVG(total_score), 2)                                     AS avgScore,
+               MAX(total_score)                                               AS maxScore,
+               MIN(total_score)                                               AS minScore,
+               ROUND(SUM(CASE WHEN total_score >= 60 THEN 1 ELSE 0 END) * 100 / COUNT(*), 2) AS passRate,
+               ROUND(SUM(CASE WHEN total_score >= 90 THEN 1 ELSE 0 END) * 100 / COUNT(*), 2) AS excellentRate
+        FROM grade
+        WHERE tc_id = #{tcId} AND status = 'APPROVED'
+    </select>
+
+    <select id="selectPendingClasses" resultType="com.jxust.gms.vo.PendingReviewVO">
+        SELECT tc.tc_id, tc.tc_code, c.course_name, s.semester_name, u.real_name AS teacher_name,
+               COUNT(g.grade_id) AS student_count, MAX(g.submitted_at) AS submitted_at
+        FROM teaching_class tc
+        JOIN course c ON c.course_id = tc.course_id
+        JOIN semester s ON s.semester_id = tc.semester_id
+        JOIN teacher t ON t.teacher_id = tc.teacher_id
+        JOIN sys_user u ON u.user_id = t.user_id
+        JOIN grade g ON g.tc_id = tc.tc_id AND g.status = 'SUBMITTED'
+        <where>
+            <if test="semesterId != null">AND tc.semester_id = #{semesterId}</if>
+        </where>
+        GROUP BY tc.tc_id, tc.tc_code, c.course_name, s.semester_name, u.real_name
+        ORDER BY submitted_at DESC, tc.tc_id
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="countPendingClasses" resultType="long">
+        SELECT COUNT(DISTINCT g.tc_id)
+        FROM grade g
+        JOIN teaching_class tc ON tc.tc_id = g.tc_id
+        WHERE g.status = 'SUBMITTED'
+        <if test="semesterId != null">AND tc.semester_id = #{semesterId}</if>
+    </select>
+
+    <select id="selectLatestRejectComment" resultType="string">
+        SELECT review_comment FROM grade
+        WHERE tc_id = #{tcId} AND status = 'REJECTED' AND review_comment IS NOT NULL
+        ORDER BY reviewed_at DESC LIMIT 1
+    </select>
+
+    <select id="selectClassRanking" resultType="com.jxust.gms.vo.ClassRankVO">
+        SELECT ROW_NUMBER() OVER (ORDER BY r.weightedScore IS NULL, r.weightedScore DESC, r.studentNo) AS rankNo,
+               r.studentNo, r.studentName, r.weightedScore, r.avgGpa, r.totalCredit
+        FROM (
+            SELECT s.student_no AS studentNo,
+                   u.real_name AS studentName,
+                   ROUND(SUM(x.total_score * x.credit) / NULLIF(SUM(x.credit), 0), 2) AS weightedScore,
+                   ROUND(SUM(x.grade_point * x.credit) / NULLIF(SUM(x.credit), 0), 2) AS avgGpa,
+                   SUM(x.credit) AS totalCredit
+            FROM student s
+            JOIN sys_user u ON u.user_id = s.user_id
+            LEFT JOIN (
+                SELECT g.student_id, g.total_score, g.grade_point, tc.semester_id, c.credit
+                FROM grade g
+                JOIN teaching_class tc ON tc.tc_id = g.tc_id
+                JOIN course c ON c.course_id = tc.course_id
+                WHERE g.status = 'APPROVED'
+            ) x ON x.student_id = s.student_id
+            <if test="semesterId != null">AND x.semester_id = #{semesterId}</if>
+            WHERE s.class_id = #{classId} AND s.status = 1
+            GROUP BY s.student_id, s.student_no, u.real_name
+        ) r
+    </select>
+</mapper>

@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jxust.gms.mapper.ScheduleChangeMapper">
+
+    <sql id="voSelect">
+        SELECT sc.*, tc.tc_code, c.course_name, s.semester_id, s.semester_name,
+               u.real_name AS teacher_name, ru.real_name AS reviewer_name
+        FROM schedule_change sc
+        JOIN teaching_class tc ON tc.tc_id = sc.tc_id
+        JOIN course c ON c.course_id = tc.course_id
+        JOIN semester s ON s.semester_id = tc.semester_id
+        JOIN teacher t ON t.teacher_id = tc.teacher_id
+        JOIN sys_user u ON u.user_id = t.user_id
+        LEFT JOIN sys_user ru ON ru.user_id = sc.reviewer_id
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="changeId">
+        INSERT INTO schedule_change (change_no, tc_id, applicant_id, change_type,
+                                     old_day, old_start, old_end, old_room,
+                                     new_day, new_start, new_end, new_room,
+                                     reason, status)
+        VALUES (#{changeNo}, #{tcId}, #{applicantId}, #{changeType},
+                #{oldDay}, #{oldStart}, #{oldEnd}, #{oldRoom},
+                #{newDay}, #{newStart}, #{newEnd}, #{newRoom},
+                #{reason}, 'PENDING')
+    </insert>
+
+    <update id="updateReview">
+        UPDATE schedule_change
+        SET status = #{status}, reviewer_id = #{reviewerId}, reviewed_at = NOW(),
+            review_comment = #{reviewComment}
+        WHERE change_id = #{changeId}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE schedule_change SET status = #{status} WHERE change_id = #{changeId}
+    </update>
+
+    <update id="rejectOtherPending">
+        UPDATE schedule_change
+        SET status = 'REJECTED', reviewed_at = NOW(), review_comment = '该教学班已有其他调课申请审核通过，原申请自动失效'
+        WHERE tc_id = #{tcId} AND status = 'PENDING' AND change_id != #{excludeId}
+    </update>
+
+    <select id="selectById" resultType="com.jxust.gms.entity.ScheduleChange">
+        SELECT * FROM schedule_change WHERE change_id = #{changeId}
+    </select>
+
+    <select id="countPendingByTc" resultType="int">
+        SELECT COUNT(*) FROM schedule_change WHERE tc_id = #{tcId} AND status = 'PENDING'
+    </select>
+
+    <select id="countByStatus" resultType="int">
+        SELECT COUNT(*) FROM schedule_change WHERE status = #{status}
+    </select>
+
+    <select id="selectMy" resultType="com.jxust.gms.vo.ScheduleChangeVO">
+        <include refid="voSelect"/>
+        WHERE sc.applicant_id = #{applicantId}
+        <if test="status != null and status != ''">AND sc.status = #{status}</if>
+        ORDER BY sc.created_at DESC, sc.change_id DESC
+    </select>
+
+    <sql id="adminWhere">
+        <where>
+            <if test="semesterId != null">AND s.semester_id = #{semesterId}</if>
+            <if test="status != null and status != ''">AND sc.status = #{status}</if>
+        </where>
+    </sql>
+
+    <select id="selectAdminPage" resultType="com.jxust.gms.vo.ScheduleChangeVO">
+        <include refid="voSelect"/>
+        <include refid="adminWhere"/>
+        ORDER BY CASE WHEN sc.status = 'PENDING' THEN 0 ELSE 1 END, sc.created_at DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="countAdmin" resultType="long">
+        SELECT COUNT(*) FROM schedule_change sc
+        JOIN semester s ON s.semester_id = (SELECT semester_id FROM teaching_class WHERE tc_id = sc.tc_id)
+        <include refid="adminWhere"/>
+    </select>
+</mapper>

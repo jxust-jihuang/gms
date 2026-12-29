@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jxust.gms.mapper.TeacherMapper">
+
+    <sql id="pageWhere">
+        <where>
+            <if test="collegeId != null">AND t.college_id = #{collegeId}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (t.teacher_no LIKE CONCAT('%', #{keyword}, '%') OR u.real_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectPage" resultType="Teacher">
+        SELECT t.teacher_id, t.teacher_no, t.user_id, t.college_id, t.title,
+               u.real_name, u.phone, u.email, c.college_name
+        FROM teacher t
+        JOIN sys_user u ON u.user_id = t.user_id
+        JOIN college c ON c.college_id = t.college_id
+        <include refid="pageWhere"/>
+        ORDER BY t.teacher_no
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*)
+        FROM teacher t
+        JOIN sys_user u ON u.user_id = t.user_id
+        <include refid="pageWhere"/>
+    </select>
+
+    <select id="selectById" resultType="Teacher">
+        SELECT t.*, u.real_name, u.phone, u.email, c.college_name
+        FROM teacher t
+        JOIN sys_user u ON u.user_id = t.user_id
+        JOIN college c ON c.college_id = t.college_id
+        WHERE t.teacher_id = #{teacherId}
+    </select>
+
+    <select id="selectByUserId" resultType="Teacher">
+        SELECT t.*, u.real_name, c.college_name FROM teacher t
+        JOIN sys_user u ON u.user_id = t.user_id
+        JOIN college c ON c.college_id = t.college_id
+        WHERE t.user_id = #{userId}
+    </select>
+
+    <select id="selectByNo" resultType="Teacher">
+        SELECT * FROM teacher WHERE teacher_no = #{teacherNo}
+    </select>
+
+    <select id="existsByNo" resultType="int">
+        SELECT COUNT(*) FROM teacher WHERE teacher_no = #{teacherNo}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="teacherId">
+        INSERT INTO teacher (teacher_no, user_id, college_id, title)
+        VALUES (#{teacherNo}, #{userId}, #{collegeId}, #{title})
+    </insert>
+
+    <update id="update">
+        UPDATE teacher SET college_id = #{collegeId}, title = #{title}
+        WHERE teacher_id = #{teacherId}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM teacher WHERE teacher_id = #{teacherId}
+    </delete>
+
+    <select id="countTeachingClasses" resultType="int">
+        SELECT COUNT(*) FROM teaching_class WHERE teacher_id = #{teacherId}
+    </select>
+</mapper>

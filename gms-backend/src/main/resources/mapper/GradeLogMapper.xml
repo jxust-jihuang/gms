@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jxust.gms.mapper.GradeLogMapper">
+
+    <insert id="insertBatch">
+        INSERT INTO grade_log (grade_id, action, operator_id, before_value, after_value, comment, created_at)
+        VALUES
+        <foreach collection="list" item="l" separator=",">
+            (#{l.gradeId}, #{l.action}, #{l.operatorId}, #{l.beforeValue}, #{l.afterValue}, #{l.comment}, NOW())
+        </foreach>
+    </insert>
+
+    <select id="selectByGradeId" resultType="GradeLog">
+        SELECT * FROM grade_log WHERE grade_id = #{gradeId} ORDER BY log_id DESC
+    </select>
+
+    <insert id="insertStatusLog">
+        INSERT INTO grade_log (grade_id, action, operator_id, comment)
+        SELECT MIN(grade_id), #{action}, #{operatorId}, #{comment}
+        FROM grade WHERE tc_id = #{tcId}
+        HAVING MIN(grade_id) IS NOT NULL
+    </insert>
+
+    <insert id="insertReviewLog">
+        INSERT INTO grade_log (grade_id, action, operator_id, comment)
+        SELECT MIN(grade_id), #{action}, #{operatorId}, #{comment}
+        FROM grade WHERE tc_id = #{tcId} AND status = #{action}
+        HAVING MIN(grade_id) IS NOT NULL
+    </insert>
+</mapper>

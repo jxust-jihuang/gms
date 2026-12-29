@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jxust.gms.mapper.EnrollmentMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="enrollId">
+        INSERT INTO course_enrollment (tc_id, student_id, enrolled_at, status)
+        VALUES (#{tcId}, #{studentId}, NOW(), 1)
+    </insert>
+
+    <update id="dropById">
+        UPDATE course_enrollment SET status = 2
+        WHERE enroll_id = #{enrollId} AND student_id = #{studentId} AND status = 1
+    </update>
+
+    <update id="reactivate">
+        UPDATE course_enrollment SET status = 1, enrolled_at = NOW()
+        WHERE enroll_id = #{enrollId} AND status = 2
+    </update>
+
+    <select id="selectAvailable" resultType="com.jxust.gms.vo.EnrollVO">
+        SELECT tc.tc_id, tc.tc_code, c.course_code, c.course_name, c.course_type, c.credit,
+               u.real_name AS teacher_name, tc.schedule, tc.day_of_week, tc.start_period, tc.end_period, tc.room, s.semester_name, tc.capacity,
+               (SELECT COUNT(*) FROM course_enrollment e2 WHERE e2.tc_id = tc.tc_id AND e2.status = 1) AS enrolled_count,
+               e.enroll_id, e.status AS enroll_status
+        FROM teaching_class tc
+        JOIN course c ON c.course_id = tc.course_id
+        JOIN semester s ON s.semester_id = tc.semester_id
+        JOIN teacher t ON t.teacher_id = tc.teacher_id
+        JOIN sys_user u ON u.user_id = t.user_id
+        LEFT JOIN course_enrollment e ON e.tc_id = tc.tc_id AND e.student_id = #{studentId}
+        WHERE tc.status = 1
+          AND NOT EXISTS (SELECT 1 FROM grade g WHERE g.tc_id = tc.tc_id AND g.status IN ('SUBMITTED', 'APPROVED', 'REJECTED'))
+        <if test="semesterId != null">AND tc.semester_id = #{semesterId}</if>
+        ORDER BY c.course_code, tc.tc_code
+    </select>
+
+    <select id="selectMy" resultType="com.jxust.gms.vo.EnrollVO">
+        SELECT e.enroll_id, e.tc_id, tc.tc_code, c.course_code, c.course_name, c.course_type, c.credit,
+               u.real_name AS teacher_name, tc.schedule, tc.day_of_week, tc.start_period, tc.end_period, tc.room, s.semester_name, tc.capacity,
+               (SELECT COUNT(*) FROM course_enrollment e2 WHERE e2.tc_id = tc.tc_id AND e2.status = 1) AS enrolled_count,
+               e.enrolled_at, e.status AS enroll_status,
+               g.total_score, g.grade_point, g.status AS grade_status
+        FROM course_enrollment e
+        JOIN teaching_class tc ON tc.tc_id = e.tc_id
+        JOIN course c ON c.course_id = tc.course_id
+        JOIN semester s ON s.semester_id = tc.semester_id
+        JOIN teacher t ON t.teacher_id = tc.teacher_id
+        JOIN sys_user u ON u.user_id = t.user_id
+        LEFT JOIN grade g ON g.tc_id = e.tc_id AND g.student_id = e.student_id AND g.status = 'APPROVED'
+        WHERE e.student_id = #{studentId}
+        <if test="semesterId != null">AND tc.semester_id = #{semesterId}</if>
+        ORDER BY s.start_date DESC, e.status, c.course_code
+    </select>
+
+    <select id="countActive" resultType="int">
+        SELECT COUNT(*) FROM course_enrollment WHERE tc_id = #{tcId} AND status = 1
+    </select>
+
+    <select id="existsActive" resultType="int">
+        SELECT COUNT(*) FROM course_enrollment
+        WHERE tc_id = #{tcId} AND student_id = #{studentId} AND status = 1
+    </select>
+
+    <select id="selectByTcAndStudent" resultType="CourseEnrollment">
+        SELECT * FROM course_enrollment WHERE tc_id = #{tcId} AND student_id = #{studentId}
+    </select>
+
+    <select id="selectById" resultType="CourseEnrollment">
+        SELECT * FROM course_enrollment WHERE enroll_id = #{enrollId}
+    </select>
+
+    <select id="countByStudentId" resultType="int">
+        SELECT COUNT(*) FROM course_enrollment WHERE student_id = #{studentId}
+    </select>
+</mapper>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jxust.gms.mapper.SemesterMapper">
+
+    <select id="selectList" resultType="Semester">
+        SELECT * FROM semester ORDER BY start_date DESC
+    </select>
+
+    <select id="selectCurrent" resultType="Semester">
+        SELECT * FROM semester WHERE is_current = 1 LIMIT 1
+    </select>
+
+    <select id="selectById" resultType="Semester">
+        SELECT * FROM semester WHERE semester_id = #{semesterId}
+    </select>
+
+    <select id="countByCodeExcept" resultType="int">
+        SELECT COUNT(*) FROM semester WHERE semester_code = #{semesterCode}
+        <if test="semesterId != null">AND semester_id != #{semesterId}</if>
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="semesterId">
+        INSERT INTO semester (semester_code, semester_name, start_date, end_date, is_current)
+        VALUES (#{semesterCode}, #{semesterName}, #{startDate}, #{endDate}, #{isCurrent})
+    </insert>
+
+    <update id="update">
+        UPDATE semester SET semester_code = #{semesterCode}, semester_name = #{semesterName},
+                            start_date = #{startDate}, end_date = #{endDate}
+        WHERE semester_id = #{semesterId}
+    </update>
+
+    <update id="clearCurrent">
+        UPDATE semester SET is_current = 0 WHERE is_current = 1
+    </update>
+
+    <update id="setCurrent">
+        UPDATE semester SET is_current = 1 WHERE semester_id = #{semesterId}
+    </update>
+</mapper>

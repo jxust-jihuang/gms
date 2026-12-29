@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jxust.gms.mapper.UserMapper">
+
+    <select id="selectByUsername" resultType="SysUser">
+        SELECT * FROM sys_user WHERE username = #{username}
+    </select>
+
+    <select id="selectById" resultType="SysUser">
+        SELECT * FROM sys_user WHERE user_id = #{userId}
+    </select>
+
+    <sql id="pageWhere">
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (username LIKE CONCAT('%', #{keyword}, '%') OR real_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <if test="role != null and role != ''">
+                AND role = #{role}
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectPage" resultType="SysUser">
+        SELECT user_id, username, real_name, role, phone, email, status, last_login_at, created_at
+        FROM sys_user
+        <include refid="pageWhere"/>
+        ORDER BY user_id
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*) FROM sys_user
+        <include refid="pageWhere"/>
+    </select>
+
+    <select id="countByUsernameExcept" resultType="int">
+        SELECT COUNT(*) FROM sys_user WHERE username = #{username}
+        <if test="userId != null">AND user_id != #{userId}</if>
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="userId">
+        INSERT INTO sys_user (username, password, real_name, role, phone, email, status)
+        VALUES (#{username}, #{password}, #{realName}, #{role}, #{phone}, #{email}, #{status})
+    </insert>
+
+    <update id="update">
+        UPDATE sys_user
+        <set>
+            <if test="realName != null">real_name = #{realName},</if>
+            <if test="role != null">role = #{role},</if>
+            <if test="phone != null">phone = #{phone},</if>
+            <if test="email != null">email = #{email},</if>
+            <if test="status != null">status = #{status},</if>
+        </set>
+        WHERE user_id = #{userId}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE sys_user SET status = #{status} WHERE user_id = #{userId}
+    </update>
+
+    <update id="updatePassword">
+        UPDATE sys_user SET password = #{password} WHERE user_id = #{userId}
+    </update>
+
+    <update id="updateLastLoginTime">
+        UPDATE sys_user SET last_login_at = #{time} WHERE user_id = #{userId}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM sys_user WHERE user_id = #{userId}
+    </delete>
+</mapper>

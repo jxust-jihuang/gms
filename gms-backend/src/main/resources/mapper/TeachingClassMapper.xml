@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jxust.gms.mapper.TeachingClassMapper">
+
+    <sql id="baseSelect">
+        SELECT tc.tc_id, tc.tc_code, tc.course_id, tc.semester_id, tc.teacher_id, tc.capacity,
+               tc.usual_ratio, tc.midterm_ratio, tc.final_ratio, tc.schedule, tc.day_of_week, tc.start_period, tc.end_period, tc.room, tc.status, tc.created_at,
+               c.course_code, c.course_name, c.course_type, c.credit,
+               s.semester_name, s.semester_code, t.teacher_no, u.real_name AS teacher_name,
+               (SELECT COUNT(*) FROM course_enrollment e WHERE e.tc_id = tc.tc_id AND e.status = 1) AS enrolled_count
+        FROM teaching_class tc
+        JOIN course c ON c.course_id = tc.course_id
+        JOIN semester s ON s.semester_id = tc.semester_id
+        JOIN teacher t ON t.teacher_id = tc.teacher_id
+        JOIN sys_user u ON u.user_id = t.user_id
+    </sql>
+
+    <sql id="pageWhere">
+        <where>
+            <if test="semesterId != null">AND tc.semester_id = #{semesterId}</if>
+            <if test="teacherId != null">AND tc.teacher_id = #{teacherId}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (tc.tc_code LIKE CONCAT('%', #{keyword}, '%')
+                     OR c.course_name LIKE CONCAT('%', #{keyword}, '%')
+                     OR c.course_code LIKE CONCAT('%', #{keyword}, '%')
+                     OR u.real_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectPage" resultType="TeachingClass">
+        <include refid="baseSelect"/>
+        <include refid="pageWhere"/>
+        ORDER BY s.start_date DESC, tc.tc_code
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*)
+        FROM teaching_class tc
+        JOIN course c ON c.course_id = tc.course_id
+        JOIN teacher t ON t.teacher_id = tc.teacher_id
+        JOIN sys_user u ON u.user_id = t.user_id
+        <include refid="pageWhere"/>
+    </select>
+
+    <select id="selectById" resultType="TeachingClass">
+        <include refid="baseSelect"/>
+        WHERE tc.tc_id = #{tcId}
+    </select>
+
+    <select id="selectByTeacher" resultType="TeachingClass">
+        <include refid="baseSelect"/>
+        WHERE tc.teacher_id = #{teacherId}
+        ORDER BY s.start_date DESC, tc.tc_code
+    </select>
+
+    <select id="countBySemesterAndCourse" resultType="int">
+        SELECT COUNT(*) FROM teaching_class WHERE semester_id = #{semesterId} AND course_id = #{courseId}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="tcId">
+        INSERT INTO teaching_class (tc_code, course_id, semester_id, teacher_id, capacity,
+                                    usual_ratio, midterm_ratio, final_ratio, schedule, day_of_week, start_period, end_period, room, status)
+        VALUES (#{tcCode}, #{courseId}, #{semesterId}, #{teacherId}, #{capacity},
+                #{usualRatio}, #{midtermRatio}, #{finalRatio}, #{schedule}, #{dayOfWeek}, #{startPeriod}, #{endPeriod}, #{room}, #{status})
+    </insert>
+
+    <update id="update">
+        UPDATE teaching_class
+        SET course_id = #{courseId}, semester_id = #{semesterId}, teacher_id = #{teacherId},
+            capacity = #{capacity}, usual_ratio = #{usualRatio}, midterm_ratio = #{midtermRatio},
+            final_ratio = #{finalRatio}, schedule = #{schedule},
+            day_of_week = #{dayOfWeek}, start_period = #{startPeriod}, end_period = #{endPeriod}, room = #{room}, status = #{status}
+        WHERE tc_id = #{tcId}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM teaching_class WHERE tc_id = #{tcId}
+    </delete>
+
+    <select id="countGrades" resultType="int">
+        SELECT COUNT(*) FROM grade WHERE tc_id = #{tcId}
+    </select>
+
+    <select id="selectStudents" resultType="Student">
+        SELECT s.student_id, s.student_no, u.real_name, ci.class_name, s.gender, s.status
+        FROM course_enrollment e
+        JOIN student s ON s.student_id = e.student_id
+        JOIN sys_user u ON u.user_id = s.user_id
+        JOIN class_info ci ON ci.class_id = s.class_id
+        WHERE e.tc_id = #{tcId} AND e.status = 1
+        ORDER BY s.student_no
+    </select>
+
+    <select id="countPending" resultType="int">
+        SELECT COUNT(DISTINCT tc_id) FROM grade WHERE status = 'SUBMITTED'
+    </select>
+
+    <select id="countBySemester" resultType="int">
+        SELECT COUNT(*) FROM teaching_class WHERE semester_id = #{semesterId}
+    </select>
+
+    <select id="selectConflicts" resultType="TeachingClass">
+        <include refid="baseSelect"/>
+        WHERE tc.semester_id = #{semesterId} AND tc.status != 3 AND tc.day_of_week = #{dayOfWeek}
+          AND tc.start_period IS NOT NULL AND tc.end_period IS NOT NULL
+          AND NOT (tc.end_period &lt; #{startPeriod} OR tc.start_period &gt; #{endPeriod})
+    </select>
+
+    <select id="selectStudentOverlap" resultType="TeachingClass">
+        <include refid="baseSelect"/>
+        JOIN course_enrollment ce ON ce.tc_id = tc.tc_id AND ce.status = 1
+        WHERE ce.student_id = #{studentId} AND tc.semester_id = #{semesterId} AND tc.status != 3
+          AND tc.tc_id != #{excludeTcId} AND tc.day_of_week = #{dayOfWeek}
+          AND tc.start_period IS NOT NULL AND tc.end_period IS NOT NULL
+          AND NOT (tc.end_period &lt; #{startPeriod} OR tc.start_period &gt; #{endPeriod})
+    </select>
+
+    <update id="updateSchedule">
+        UPDATE teaching_class
+        SET day_of_week = #{dayOfWeek}, start_period = #{startPeriod}, end_period = #{endPeriod},
+            room = #{room}, schedule = #{schedule}
+        WHERE tc_id = #{tcId}
+    </update>
+
+    <update id="updateStatusOnly">
+        UPDATE teaching_class SET status = #{status} WHERE tc_id = #{tcId}
+    </update>
+
+    <sql id="scheduleColumns">
+        tc.tc_id, tc.tc_code, c.course_code, c.course_name, u.real_name AS teacher_name,
+        tc.day_of_week, tc.start_period, tc.end_period, tc.room, tc.schedule, tc.status
+    </sql>
+
+    <select id="selectTeacherSchedule" resultType="com.jxust.gms.vo.ScheduleItemVO">
+        SELECT <include refid="scheduleColumns"/>
+        FROM teaching_class tc
+        JOIN course c ON c.course_id = tc.course_id
+        JOIN teacher t ON t.teacher_id = tc.teacher_id
+        JOIN sys_user u ON u.user_id = t.user_id
+        WHERE tc.teacher_id = #{teacherId} AND tc.status != 3 AND tc.day_of_week IS NOT NULL
+        <if test="semesterId != null">AND tc.semester_id = #{semesterId}</if>
+        ORDER BY tc.day_of_week, tc.start_period
+    </select>
+
+    <select id="selectStudentSchedule" resultType="com.jxust.gms.vo.ScheduleItemVO">
+        SELECT <include refid="scheduleColumns"/>
+        FROM course_enrollment e
+        JOIN teaching_class tc ON tc.tc_id = e.tc_id
+        JOIN course c ON c.course_id = tc.course_id
+        JOIN teacher t ON t.teacher_id = tc.teacher_id
+        JOIN sys_user u ON u.user_id = t.user_id
+        WHERE e.student_id = #{studentId} AND e.status = 1 AND tc.status != 3 AND tc.day_of_week IS NOT NULL
+        <if test="semesterId != null">AND tc.semester_id = #{semesterId}</if>
+        ORDER BY tc.day_of_week, tc.start_period
+    </select>
+</mapper>
